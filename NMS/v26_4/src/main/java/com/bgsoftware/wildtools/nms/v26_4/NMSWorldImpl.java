@@ -22,16 +22,12 @@ import org.bukkit.craftbukkit.block.CraftBlock;
 
 public class NMSWorldImpl extends com.bgsoftware.wildtools.nms.v26_4.AbstractNMSWorld {
 
-    private static final ReflectMethod<Integer> GET_EXP_DROP =
-            new ReflectMethod<>(Block.class, "getExpDrop",
-                    BlockState.class, ServerLevel.class, BlockPos.class, ItemStack.class, boolean.class);
-
-    private static final ReflectField<IntProvider> XP_RANGE =
-            new ReflectField<>(DropExperienceBlock.class, IntProvider.class, "xpRange");
-
-    private static final ReflectField<IntProvider> XP_RANGE_ENTITY =
-            new ReflectField<>(DropExperienceEntityBlock.class, IntProvider.class, "xpRange");
-
+    private static final boolean BLOCK_GET_EXP_DROP_IS_VALID = new ReflectMethod<>(
+            Block.class, "getExpDrop", BlockState.class, ServerLevel.class, BlockPos.class, ItemStack.class, boolean.class).isValid();
+    private static final ReflectField<IntProvider> DROP_EXPERIENCE_BLOCK_XP_RANGE = new ReflectField<>(
+            DropExperienceBlock.class, IntProvider.class, "xpRange");
+    private static final ReflectField<IntProvider> DROP_EXPERIENCE_ENTITY_BLOCK_XP_RANGE = new ReflectField<>(
+            DropExperienceEntityBlock.class, IntProvider.class, "xpRange");
     private static final ReflectMethod<BlockState> CRAFT_BLOCK_GET_NMS = new ReflectMethod<>(
             CraftBlock.class, BlockState.class, "getNMS");
     private static final GameRule<Boolean> blockDropsGameRule = initializeBlockDropsGameRule();
@@ -52,27 +48,28 @@ public class NMSWorldImpl extends com.bgsoftware.wildtools.nms.v26_4.AbstractNMS
         ServerLevel level = serverPlayer.level();
         ItemStack tool = serverPlayer.getMainHandItem();
 
-        if (GET_EXP_DROP.isValid()) {
-            return GET_EXP_DROP.invokeWithDef(block, 0, blockState, level, blockPos, tool, true);
+        // Spigot removed the Block#getExpDrop() method.
+        if (!BLOCK_GET_EXP_DROP_IS_VALID) {
+            IntProvider xpRange;
+
+            if (block instanceof DropExperienceBlock) {
+                xpRange = DROP_EXPERIENCE_BLOCK_XP_RANGE.get(block);
+            } else if (block instanceof DropExperienceEntityBlock) {
+                xpRange = DROP_EXPERIENCE_ENTITY_BLOCK_XP_RANGE.get(block);
+            } else {
+                return 0;
+            }
+
+            if (xpRange == null) {
+                return 0;
+            }
+
+            int experience = EnchantmentHelper.processBlockExperience(level, tool, xpRange.sample(level.getRandom()));
+
+            return Math.max(experience, 0);
         }
 
-        IntProvider xpRange;
-
-        if (block instanceof DropExperienceBlock) {
-            xpRange = XP_RANGE.get(block);
-        } else if (block instanceof DropExperienceEntityBlock) {
-            xpRange = XP_RANGE_ENTITY.get(block);
-        } else {
-            return 0;
-        }
-
-        if (xpRange == null) {
-            return 0;
-        }
-
-        int experience = EnchantmentHelper.processBlockExperience(level, tool, xpRange.sample(level.getRandom()));
-
-        return Math.max(experience, 0);
+        return block.getExpDrop(blockState, level, blockPos, tool, true);
     }
 
     @Override
